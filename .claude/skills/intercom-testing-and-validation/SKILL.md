@@ -99,6 +99,9 @@ twilio api:core:calls:create --from <TWILIO_PHONE_NUMBER> --to <TWILIO_PHONE_NUM
 - **Timers**: `state` starts a stale-reaper `setInterval`; call `.stop()` on
   manager instances in teardown or tests will interfere across files. Simulate
   time explicitly (the stale-session tests show how) — no real waiting.
+- **Call timers**: the unanswered and max duration timers take injected
+  `setTimer`/`clearTimer`; use `state.configureCallTimeouts()` with
+  `tests/helpers/fake-clock.cjs` rather than waiting out 120 s or 600 s.
 - **Fakes over mocks**: `MediaStream` takes an injected `MediaStreamDeps` object
   (state, homekit, logger, token verifier) precisely so protocol tests run with
   plain fakes — follow `tests/media-stream.test.cjs`.
