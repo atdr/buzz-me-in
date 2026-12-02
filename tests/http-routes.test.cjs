@@ -225,8 +225,28 @@ function startActiveCall(t, callSid) {
 }
 
 /**
- * Runs `run` while collecting the JSON lines the logger writes to stdout. The
- * test runner shares stdout, so anything that is not a JSON object is skipped.
+ * Parses one stdout write as a logger record, or returns null. The logger
+ * writes each record as a single complete JSON line in one write call.
+ *
+ * @param {string} chunk
+ * @returns {Record<string, unknown> | null}
+ */
+function parseLogRecord(chunk) {
+  const text = chunk.trim();
+  if (!text.startsWith('{') || !text.endsWith('}')) return null;
+  try {
+    const record = JSON.parse(text);
+    return record && typeof record === 'object' && typeof record.event === 'string' ? record : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Runs `run` while collecting the records the logger writes to stdout. `run`
+ * is async, so the test runner can write to the same stdout meanwhile (under
+ * `npm run coverage` it does): every write that is not a logger record is
+ * passed through untouched rather than captured or parsed.
  *
  * @template T
  * @param {() => Promise<T>} run
@@ -234,20 +254,21 @@ function startActiveCall(t, callSid) {
  */
 async function captureStdoutJson(run) {
   const original = process.stdout.write;
-  const chunks = [];
+  /** @type {Record<string, unknown>[]} */
+  const lines = [];
   process.stdout.write = /** @type {any} */ (
-    (chunk) => {
-      chunks.push(String(chunk));
+    function (/** @type {any} */ chunk, /** @type {any[]} */ ...rest) {
+      const record =
+        typeof chunk === 'string' || Buffer.isBuffer(chunk) ? parseLogRecord(String(chunk)) : null;
+      if (!record) return original.call(process.stdout, chunk, ...rest);
+      lines.push(record);
+      const callback = rest.find((arg) => typeof arg === 'function');
+      if (callback) callback();
       return true;
     }
   );
   try {
     const result = await run();
-    const lines = chunks
-      .join('')
-      .split('\n')
-      .filter((line) => line.startsWith('{'))
-      .map((line) => JSON.parse(line));
     return { result, lines };
   } finally {
     process.stdout.write = original;
