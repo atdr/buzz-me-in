@@ -30,7 +30,8 @@ Intercom box
     │  PSTN call
     ▼
 Twilio phone number
-    │  POST /twiml  →  <Connect><Stream>
+    │  POST /twiml  →  <Connect><Stream>  (or <Reject reason="busy"/>
+    │                   while another call is active)
     │  Bidirectional WebSocket (mulaw/8kHz audio)
     ▼
 Cloudflare Tunnel
@@ -70,14 +71,14 @@ port 8080. Cloudflare Tunnel exposes one stable public URL for both.
 All endpoints are reachable from the public internet through the tunnel; each
 enforces its own auth:
 
-| Endpoint    | Method    | Auth                                                                                   | Purpose                                |
-| ----------- | --------- | -------------------------------------------------------------------------------------- | -------------------------------------- |
-| `/twiml`    | POST      | Twilio signature (`X-Twilio-Signature`)                                                | Returns TwiML for incoming calls       |
-| `/media`    | WebSocket | Twilio signature on the handshake, then a one-time HMAC stream token (issued in TwiML) | Bidirectional call audio               |
-| `/status`   | GET       | Bearer token (`STATUS_API_TOKEN`)                                                      | Active call info                       |
-| `/healthz`  | GET       | None (by design)                                                                       | Liveness probe, returns `{"ok":true}`  |
-| `/readyz`   | GET       | None (by design)                                                                       | Readiness probe, returns `{"ok":true}` |
-| `/ringtone` | GET       | None                                                                                   | Ring tone WAV for debug/manual checks  |
+| Endpoint    | Method    | Auth                                                                                   | Purpose                                                                      |
+| ----------- | --------- | -------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| `/twiml`    | POST      | Twilio signature (`X-Twilio-Signature`)                                                | Returns TwiML for incoming calls, or a busy rejection while a call is active |
+| `/media`    | WebSocket | Twilio signature on the handshake, then a one-time HMAC stream token (issued in TwiML) | Bidirectional call audio                                                     |
+| `/status`   | GET       | Bearer token (`STATUS_API_TOKEN`)                                                      | Active call info                                                             |
+| `/healthz`  | GET       | None (by design)                                                                       | Liveness probe, returns `{"ok":true}`                                        |
+| `/readyz`   | GET       | None (by design)                                                                       | Readiness probe, returns `{"ok":true}`                                       |
+| `/ringtone` | GET       | None                                                                                   | Ring tone WAV for debug/manual checks                                        |
 
 The health endpoints are deliberately unauthenticated so systemd checks, uptime
 monitors, and the test sequence below can probe them; they expose nothing beyond
@@ -91,6 +92,15 @@ monitors, and the test sequence below can probe them; they expose nothing beyond
 - **Call hold** uses a bidirectional `<Connect><Stream>` in TwiML. The server
   sends ringback and unlock DTMF as mu-law media over the active WebSocket so
   the stream stays attached to the call.
+- **Busy line.** One call is handled at a time. While a call is active, `/twiml`
+  answers a call with a different `CallSid` with `<Reject reason="busy"/>` and
+  issues no stream token, so the second caller hears a busy tone and the call is
+  never answered or billed. A Twilio retry of the active call's own webhook
+  still gets the normal response. The check reads `state.getActiveCall()`, which
+  only knows a call once its media stream has started, so two webhooks that
+  arrive before either stream starts both get the normal TwiML. The second one
+  is then refused at `start` (`another call is already active`), which stays in
+  place as the backstop.
 - **Call limits.** A call nobody answers is hung up after
   `UNANSWERED_TIMEOUT_SEC` (default 120), and every call after
   `MAX_CALL_DURATION_SEC` (default 600). Opening the live view or tapping the
@@ -449,6 +459,14 @@ Call your Twilio number from any phone (simulate the intercom caller).
 ```bash
 curl -H "Authorization: Bearer $STATUS_API_TOKEN" https://intercom.yourdomain.com/status
 # → {"active":true,"callSid":"CA..."}
+```
+
+While that call is still up, call the number from a second phone. The second
+caller hears a busy tone, the doorbell does not ring again, and the server logs
+the rejection (the `caller` field appears when `KNOWN_CALLERS` is set):
+
+```text
+{"ts":"...","level":"info","message":"Line busy; second caller rejected","component":"twiml","event":"twiml-busy","reason":"another call is already active","callSid":"CA...","activeCallSid":"CA...","from":"+44...","caller":"..."}
 ```
 
 If the doorbell notification does not appear, check that the RPi and iPhone are
