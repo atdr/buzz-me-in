@@ -28,6 +28,8 @@ test('config loads valid configuration and defaults', () => {
     assert.equal(config.twilioMediaPayloadMaxBytes, 512);
     assert.equal(config.shutdownGraceMs, 10000);
     assert.equal(config.twilioUnlockDigits, 'w9w');
+    assert.equal(config.unansweredTimeoutSec, 120);
+    assert.equal(config.maxCallDurationSec, 600);
     // Defaults to log, not enforce: Twilio's handshake signing has documented
     // quirks, so a deployment must confirm real calls verify before a
     // mismatch is allowed to reject them.
@@ -133,3 +135,46 @@ test('config accepts exactly the largest Node timer delay', () => {
     }
   );
 });
+
+test('config accepts 0 to disable the call timeouts', () => {
+  withEnv({ ...BASE_ENV, UNANSWERED_TIMEOUT_SEC: '0', MAX_CALL_DURATION_SEC: '00' }, () => {
+    const config = freshRequire('../../src/core/config.js');
+    assert.equal(config.unansweredTimeoutSec, 0);
+    assert.equal(config.maxCallDurationSec, 0);
+  });
+});
+
+test('config honors overridden call timeouts', () => {
+  withEnv({ ...BASE_ENV, UNANSWERED_TIMEOUT_SEC: '45', MAX_CALL_DURATION_SEC: '300' }, () => {
+    const config = freshRequire('../../src/core/config.js');
+    assert.equal(config.unansweredTimeoutSec, 45);
+    assert.equal(config.maxCallDurationSec, 300);
+  });
+});
+
+for (const name of ['UNANSWERED_TIMEOUT_SEC', 'MAX_CALL_DURATION_SEC']) {
+  for (const value of ['-1', '1.5', '2m', '1e3']) {
+    test(`config rejects ${name}=${value}`, () => {
+      withEnv({ ...BASE_ENV, [name]: value }, () => {
+        assert.throws(
+          () => freshRequire('../../src/core/config.js'),
+          new RegExp(`${name} must be a positive integer`)
+        );
+      });
+    });
+  }
+
+  // 2147483 s is the largest whole second count whose millisecond delay still
+  // fits a Node timer; one more would become a 1 ms timer and hang up at once.
+  test(`config caps ${name} at the largest Node timer delay`, () => {
+    withEnv({ ...BASE_ENV, [name]: '2147483' }, () => {
+      assert.doesNotThrow(() => freshRequire('../../src/core/config.js'));
+    });
+    withEnv({ ...BASE_ENV, [name]: '2147484' }, () => {
+      assert.throws(
+        () => freshRequire('../../src/core/config.js'),
+        new RegExp(`${name} must be at most 2147483`)
+      );
+    });
+  });
+}
