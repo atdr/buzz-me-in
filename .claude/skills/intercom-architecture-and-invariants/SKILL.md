@@ -92,7 +92,11 @@ rationale and the referenced history.
   it, so a call that arrives mid-restart fails token verification once. Accepted
   trade-off; no persistence layer.
 - **Single-call design**: a second simultaneous caller is rejected by design;
-  there is no queueing.
+  there is no queueing. The slot is bounded in time: `UNANSWERED_TIMEOUT_SEC`
+  (default 120) and `MAX_CALL_DURATION_SEC` (default 600) hang up through the
+  Twilio REST API. The stale reaper cannot do this, because Twilio media frames
+  keep a live call active. The timers live in `src/core/state.js` and must be
+  disarmed on every path that clears the active call.
 - **SDP files written to `/tmp`** (`/tmp/intercom_return_<sessionID>.sdp`),
   unlinked on session stop; a crash can leave strays.
 - **A dead ffmpeg is not restarted.** If either process exits mid-session the

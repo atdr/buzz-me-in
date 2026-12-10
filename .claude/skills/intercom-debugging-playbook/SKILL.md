@@ -69,6 +69,7 @@ event localises the fault.
 | Call ends the moment the live view is closed                                             | `hangup-scheduled` then `hangup` in the journal                                                             | Reopen the view inside the grace window and confirm `hangup-cancelled`; raise `HOMEKIT_HANGUP_GRACE_MS` if the lock is reached too late                                                                          | Working as designed. Closing the camera view sends a HomeKit STOP, which hangs up the call after `HOMEKIT_HANGUP_GRACE_MS` (default 3000). The grid button inside the camera view reaches the lock without closing the stream; backing out to the room view does not                                                                    |
 | Both directions silent from the moment the live view opens, no warnings in the journal   | Who answered the test call? Same iPhone as the Home app, or a Mac/iPad relaying through it?                 | Repeat with the Twilio self-test call (`intercom-testing-and-validation`), which needs no second phone                                                                                                           | Continuity relay losing the iPhone's audio session to the live view (2026-09-27, iOS 27). Only suspect the server once the rig is independent                                                                                                                                                                                           |
 | Unlock does nothing                                                                      | `unlock-requested` vs `unlock-no-active-call`                                                               | Confirm a call is active: `curl -H "Authorization: Bearer $STATUS_API_TOKEN" localhost:8080/status`                                                                                                              | Lock tapped with no active call (by design), or DTMF sequence wrong for the building (`TWILIO_UNLOCK_DIGITS`)                                                                                                                                                                                                                           |
+| Call ends on its own after about 2 or 10 minutes                                         | `call-timeout` and its `reason`; `call-answered` earlier in the same call?                                  | Raise or set to 0 `UNANSWERED_TIMEOUT_SEC` (default 120) or `MAX_CALL_DURATION_SEC` (default 600)                                                                                                                | Working as designed. `unanswered-timeout`: no live view opened and the lock was not tapped in time. `max-call-duration`: the hard cap, answered or not. `call-timeout-hangup-failed` means the Twilio API call failed and the server closed the media stream instead                                                                    |
 | Call never cleans up / next call rejected                                                | `session-stale` warnings                                                                                    | Wait for reaper (fires within `CALL_SESSION_STALE_SEC`, default 900 s) or restart service                                                                                                                        | WS died without `stop`/`close`; stale reaper is the designed backstop                                                                                                                                                                                                                                                                   |
 | Service crash-loops on boot                                                              | `[config]` error text in journal                                                                            | `node -e "require('./src/core/config')"` in the repo dir on the Pi                                                                                                                                               | Invalid/missing env var — config validates at require time and refuses to start                                                                                                                                                                                                                                                         |
 
@@ -76,7 +77,10 @@ event localises the fault.
 
 - **server**: `server-start`, `request-handler-error`, `session-stale`,
   `stale-close-failed`, `shutdown-start`, `shutdown-force-exit`,
-  `shutdown-complete`, `uncaught-exception`, `unhandled-rejection`
+  `shutdown-complete`, `uncaught-exception`, `unhandled-rejection`,
+  `call-timeout` (warn; reasons `unanswered-timeout`, `max-call-duration`),
+  `call-timeout-already-ended`, `call-timeout-hangup-failed`,
+  `call-timeout-close-failed`
 - **twiml**: `twiml-request`, `twiml-response`, `twiml-rejected`,
   `twiml-body-read-failed`, `twiml-unhandled-error`
 - **media-ws**: `media-ws-accepted`, `connected`, `start`, `media`, `stop`,
@@ -97,7 +101,8 @@ event localises the fault.
   `hangup-cancelled`, `hangup-skipped`, `hangup-call-already-ended`,
   `hangup-call-failed`
 - **twilio-api**: `hangup`
-- **state**: `stale-handler-failed`
+- **state**: `stale-handler-failed`, `call-answered` (reasons
+  `homekit-live-view`, `unlock-requested`), `call-timeout-handler-failed`
 
 Re-generate this inventory any time:
 
