@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.0.6](https://github.com/atdr/buzz-me-in/compare/v3.0.5...v3.0.6) (2026-12-11)
+
+
+### Bug Fixes
+
+* **deps:** bump ws from 8.23.0 to 8.23.1 ([#188](https://github.com/atdr/buzz-me-in/issues/188)) ([4569d7f](https://github.com/atdr/buzz-me-in/commit/4569d7f8fb512e54c9f8673db19a48b47f1c2ec7))
+
 ## [3.0.5](https://github.com/atdr/buzz-me-in/compare/v3.0.4...v3.0.5) (2026-11-28)
 
 
