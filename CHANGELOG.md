@@ -1,5 +1,13 @@
 # Changelog
 
+## [3.0.6](https://github.com/atdr/buzz-me-in/compare/v3.0.5...v3.0.6) (2026-12-17)
+
+
+### Bug Fixes
+
+* **deps:** bump twilio from 6.3.1 to 6.4.0 ([#193](https://github.com/atdr/buzz-me-in/issues/193)) ([142957f](https://github.com/atdr/buzz-me-in/commit/142957fdb85cd75963006a3c6c68b8351039eb2b))
+* **deps:** bump ws from 8.23.0 to 8.23.1 ([#188](https://github.com/atdr/buzz-me-in/issues/188)) ([4569d7f](https://github.com/atdr/buzz-me-in/commit/4569d7f8fb512e54c9f8673db19a48b47f1c2ec7))
+
 ## [3.0.5](https://github.com/atdr/buzz-me-in/compare/v3.0.4...v3.0.5) (2026-11-28)
 
 
