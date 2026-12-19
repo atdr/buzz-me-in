@@ -3,6 +3,7 @@
 const { test, describe, afterEach } = require('node:test');
 const assert = require('node:assert/strict');
 const { applyEnv, freshRequire } = require('./helpers/env.cjs');
+const { createFakeClock } = require('./helpers/fake-clock.cjs');
 
 const VALID_ENV = {
   TWILIO_ACCOUNT_SID: 'AC12345678901234567890123456789012',
@@ -150,5 +151,179 @@ describe('state session manager', () => {
     assert.equal(staleSession.clearedReason, 'stale-timeout');
     assert.deepEqual(state.getStatus(), { active: false });
     restore();
+  });
+});
+
+describe('state call timeouts', () => {
+  afterEach(() => {
+    if (currentState) {
+      currentState.stop();
+      currentState = null;
+    }
+  });
+
+  /**
+   * Loads state with the default 120 s / 600 s timeouts on a fake clock, and
+   * records every timeout handed to the handler.
+   */
+  function loadTimedState(extraEnv) {
+    const { state, restore } = loadState({ LOG_LEVEL: 'error', ...extraEnv });
+    restore();
+    const clock = createFakeClock();
+    state.configureCallTimeouts({
+      unansweredMs: 120_000,
+      maxDurationMs: 600_000,
+      setTimer: clock.setTimer,
+      clearTimer: clock.clearTimer,
+    });
+    const timedOut = [];
+    state.setOnCallTimeout((session, reason, timeoutMs) => {
+      timedOut.push({ callSid: session.callSid, reason, timeoutMs });
+    });
+    return { state, clock, timedOut };
+  }
+
+  function start(state, callSid = 'CA111', wsConnection = {}) {
+    return state.startCall({ callSid, streamSid: 'MZ111', wsConnection });
+  }
+
+  test('config defaults are 120 s unanswered and 600 s total', () => {
+    const { state, restore } = loadState();
+    restore();
+    start(state);
+    assert.deepEqual(state._callTimeouts.snapshot(), {
+      callSid: 'CA111',
+      unansweredPending: true,
+      maxDurationPending: true,
+    });
+  });
+
+  test('0 in both variables starts no timers', () => {
+    const { state, restore } = loadState({
+      UNANSWERED_TIMEOUT_SEC: '0',
+      MAX_CALL_DURATION_SEC: '0',
+    });
+    restore();
+    start(state);
+    assert.deepEqual(state._callTimeouts.snapshot(), {
+      callSid: 'CA111',
+      unansweredPending: false,
+      maxDurationPending: false,
+    });
+  });
+
+  test('an unanswered call is handed to the timeout handler, still active', () => {
+    const { state, clock, timedOut } = loadTimedState();
+    start(state);
+    clock.advance(120_000);
+    assert.deepEqual(timedOut, [
+      { callSid: 'CA111', reason: 'unanswered-timeout', timeoutMs: 120_000 },
+    ]);
+    // The handler ends the call; the ordinary teardown clears the slot.
+    assert.deepEqual(state.getStatus(), { active: true, callSid: 'CA111' });
+  });
+
+  test('answering records who answered and leaves only the maximum duration', () => {
+    const { state, clock, timedOut } = loadTimedState();
+    start(state);
+    assert.equal(state.markAnswered('CA111', 'homekit-live-view'), true);
+    assert.equal(state.markAnswered('CA111', 'unlock-requested'), false);
+    assert.equal(state.getActiveCall().answeredBy, 'homekit-live-view');
+    assert.equal(typeof state.getActiveCall().answeredAtMs, 'number');
+
+    clock.advance(599_999);
+    assert.deepEqual(timedOut, []);
+    clock.advance(1);
+    assert.deepEqual(timedOut, [
+      { callSid: 'CA111', reason: 'max-call-duration', timeoutMs: 600_000 },
+    ]);
+  });
+
+  test('markAnswered for an unknown call does nothing', () => {
+    const { state } = loadTimedState();
+    assert.equal(state.markAnswered('CA999', 'homekit-live-view'), false);
+    assert.equal(state.markAnswered(null, 'homekit-live-view'), false);
+  });
+
+  for (const [name, clear] of [
+    ['clearActiveCall', (state) => state.clearActiveCall('server-shutdown')],
+    ['clearIfConnection', (state, ws) => state.clearIfConnection(ws, 'ws-close')],
+    ['stop', (state) => state.stop()],
+  ]) {
+    test(`${name} disarms both timers`, () => {
+      const { state, clock, timedOut } = loadTimedState();
+      const ws = {};
+      start(state, 'CA111', ws);
+      clear(state, ws);
+      assert.equal(clock.timers.size, 0);
+      clock.advance(1_000_000);
+      assert.deepEqual(timedOut, []);
+    });
+  }
+
+  test('the stale reaper disarms both timers', () => {
+    const { state, clock, timedOut } = loadTimedState({ CALL_SESSION_STALE_SEC: '1' });
+    state.setOnSessionStale(() => {});
+    start(state);
+    const now = Date.now;
+    Date.now = () => now() + 2000;
+    try {
+      state._reapStaleSession();
+    } finally {
+      Date.now = now;
+    }
+    assert.equal(clock.timers.size, 0);
+    clock.advance(1_000_000);
+    assert.deepEqual(timedOut, []);
+  });
+
+  test('a cleared call never times out the next one early', () => {
+    const { state, clock, timedOut } = loadTimedState();
+    start(state, 'CA111');
+    clock.advance(100_000);
+    state.clearActiveCall('ws-close');
+    start(state, 'CA222');
+    clock.advance(119_999);
+    assert.deepEqual(timedOut, []);
+    clock.advance(1);
+    assert.deepEqual(timedOut, [
+      { callSid: 'CA222', reason: 'unanswered-timeout', timeoutMs: 120_000 },
+    ]);
+  });
+
+  test('a second start for the same call keeps its deadlines and answer', () => {
+    const { state, clock, timedOut } = loadTimedState();
+    start(state, 'CA111', {});
+    const firstCreatedAt = state.getActiveCall().createdAtMs;
+    state.markAnswered('CA111', 'homekit-live-view');
+    clock.advance(500_000);
+    start(state, 'CA111', {});
+    assert.equal(state.getActiveCall().createdAtMs, firstCreatedAt);
+    assert.equal(state.getActiveCall().answeredBy, 'homekit-live-view');
+    clock.advance(100_000);
+    assert.deepEqual(timedOut, [
+      { callSid: 'CA111', reason: 'max-call-duration', timeoutMs: 600_000 },
+    ]);
+  });
+
+  test('a handler that throws or rejects does not escape', async () => {
+    const { state, clock } = loadTimedState();
+    state.setOnCallTimeout(() => {
+      throw new Error('sync failure');
+    });
+    start(state);
+    assert.doesNotThrow(() => clock.advance(120_000));
+
+    state.clearActiveCall('ws-close');
+    let rejected = false;
+    state.setOnCallTimeout(() => {
+      rejected = true;
+      return Promise.reject(new Error('async failure'));
+    });
+    start(state, 'CA222');
+    clock.advance(120_000);
+    assert.equal(rejected, true);
+    // Let the rejection reach its catch; an unhandled one would fail the run.
+    await new Promise((resolve) => setImmediate(resolve));
   });
 });

@@ -741,6 +741,10 @@ lockService
   .onSet(async (value) => {
     const activeCall = getActiveCall();
     if (value === Characteristic.LockTargetState.UNSECURED && activeCall) {
+      // Tapping unlock is the resident answering, whether or not a live view
+      // is open, so the unanswered timeout must not cut the call off now.
+      // Marked before sending: a failed send still means someone responded.
+      state.markAnswered(activeCall.callSid, 'unlock-requested');
       try {
         await sendDtmfSequence(activeCall, config.twilioUnlockDigits);
         state.markActivity(activeCall.callSid, 'unlock-dtmf');

@@ -121,8 +121,15 @@
  *   wsConnection: import('ws').WebSocket,
  *   createdAtMs: number,
  *   lastEventAtMs: number,
- *   lastEvent: string
+ *   lastEvent: string,
+ *   answeredAtMs: number | null,
+ *   answeredBy: string | null
  * }} CallSession
+ */
+
+/**
+ * Why a call was ended by one of the timers in call-timeouts.js.
+ * @typedef {'unanswered-timeout' | 'max-call-duration'} CallTimeoutReason
  */
 
 /**
