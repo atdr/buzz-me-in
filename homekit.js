@@ -521,9 +521,16 @@ const FFMPEG_KILL_GRACE_MS = 2000;
  * SIGINT first for a clean ffmpeg exit, escalating to SIGKILL if the
  * process is still alive after the grace period (a wedged ffmpeg would
  * otherwise hold its UDP ports and CPU indefinitely).
+ *
+ * A child whose spawn failed has no pid, and its 'error' event can still be
+ * pending when the other leg's failure tears the session down. Killing it then
+ * signals pid 0, which is this process's whole group: the server would SIGINT
+ * itself and whatever started it. Seen on macOS, where it killed the test run
+ * mid-START; CI on Linux has never hit it.
  * @param {import('child_process').ChildProcess} proc
  */
 function killFfmpeg(proc) {
+  if (proc.pid === undefined) return;
   if (proc.exitCode !== null || proc.signalCode !== null) return;
   proc.kill('SIGINT');
   const escalation = setTimeout(() => {
