@@ -170,14 +170,16 @@ auto-merge once it sees the highest bump in the PR is a patch or minor. The
 merge still waits for every gate the ruleset requires, and only happens where
 the repository has auto-merge on (`configure.sh` turns it on where the ruleset
 requires the gates). Majors wait for review. The workflow runs on
-`pull_request`, not `pull_request_target`: since early December 2026 GitHub
-refuses the latter on public repositories by default, which ends every run in
-`startup_failure`. Each package ecosystem has a three day `cooldown`, so a
-freshly published release cannot merge itself within hours; security updates
-skip it. A merge made this way is pushed by `GITHUB_TOKEN`, which starts no
-`push` workflow, so CI on `main` and release-please's update of the release PR
-happen on the next push. A production `fix(deps)` bump therefore reaches the
-release PR then, not at once.
+`pull_request_target`, so the reviewed copy on `main` runs rather than the PR's
+own, which a Dependabot bump edits. GitHub blocks that event on public
+repositories by default, so the repository needs an Actions policy allowing it
+for `.github/workflows/auto-merge.yml` alone; until that policy exists, every
+run ends in `startup_failure`. Each package ecosystem has a three day
+`cooldown`, so a freshly published release cannot merge itself within hours;
+security updates skip it. A merge made this way is pushed by `GITHUB_TOKEN`,
+which starts no `push` workflow, so CI on `main` and release-please's update of
+the release PR happen on the next push. A production `fix(deps)` bump therefore
+reaches the release PR then, not at once.
 
 If a change passes locally but fails in CI, first verify Node version parity and
 rerun all commands from a clean working tree.
