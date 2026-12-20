@@ -50,16 +50,26 @@ test('publish job declares an environment so npm can require the claim', () => {
   );
 });
 
-test('publish job keeps a read-only contents token', () => {
-  assert.match(
+test('publish job holds no contents token', () => {
+  // It has no checkout: the tarball arrives as the build job's artifact.
+  assert.doesNotMatch(
     jobs.get('publish'),
-    /contents: read/,
-    'publish should not hold a writable token while publishing'
+    /contents:/,
+    'publish should hold nothing but id-token while publishing'
   );
 });
 
+test('the build runs where no npm credential can be minted', () => {
+  // npm ci and npm pack run package scripts, so they stay out of the job that
+  // holds id-token. check-conventions (publish-build) checks the publish job.
+  assert.ok(jobs.has('build'), 'no build job');
+  assert.doesNotMatch(jobs.get('build'), /id-token/);
+  assert.match(jobs.get('build'), /npm pack/);
+  assert.match(jobs.get('publish'), /needs: build/);
+});
+
 test('publish is gated on release-please creating a release', () => {
-  assert.match(jobs.get('publish'), /needs\.release-please\.outputs\.release_created/);
+  assert.match(jobs.get('build'), /needs\.release-please\.outputs\.release_created/);
   assert.match(
     jobs.get('release-please'),
     /release_created: \$\{\{ steps\.release\.outputs\.release_created \}\}/,
@@ -78,7 +88,7 @@ test('a prerelease reaching the release path is tagged rather than made latest',
   );
   assert.match(
     publish,
-    /npm publish --tag "\$tag"/,
+    /npm publish \S+ --tag "\$tag"/,
     'a prerelease from the release path would move latest'
   );
 });

@@ -45,15 +45,26 @@ test('publish job declares its own environment', () => {
   assert.match(jobs.get('publish-prerelease'), /environment:\s+(?:name: )?npm-prerelease\b/);
 });
 
+test('the build runs where no npm credential can be minted', () => {
+  // npm ci and npm pack run package scripts, so they stay out of the job that
+  // holds id-token. check-conventions (publish-build) checks the publish job.
+  assert.ok(jobs.has('build'), 'no build job');
+  assert.doesNotMatch(jobs.get('build'), /id-token/);
+  assert.match(jobs.get('build'), /npm pack/);
+  assert.match(jobs.get('publish-prerelease'), /needs: build/);
+});
+
+// The input checks run in the build job, before anything is packed, and the
+// publish job only runs once the build has passed them.
 test('a stable version is refused', () => {
-  const job = jobs.get('publish-prerelease');
+  const job = jobs.get('build');
   assert.match(job, /is not a prerelease version/, 'nothing rejects a stable version');
   assert.match(job, /exit 1/);
 });
 
 test('the latest dist-tag cannot be moved', () => {
   assert.match(
-    jobs.get('publish-prerelease'),
+    jobs.get('build'),
     /refusing to move the latest dist-tag/,
     'a dispatch could retag latest to a beta'
   );
@@ -62,7 +73,11 @@ test('the latest dist-tag cannot be moved', () => {
 test('dispatch inputs are read through env, never inlined into shell', () => {
   // ${{ inputs.* }} interpolated directly into a run: block is a shell injection
   // vector, since the dispatch input is arbitrary text.
-  const job = jobs.get('publish-prerelease');
+  for (const name of ['build', 'publish-prerelease']) checkInputs(name);
+});
+
+function checkInputs(name) {
+  const job = jobs.get(name);
   assert.match(job, /VERSION: \$\{\{ inputs\.version \}\}/);
   assert.match(job, /DIST_TAG: \$\{\{ inputs\.dist_tag \}\}/);
 
@@ -86,7 +101,7 @@ test('dispatch inputs are read through env, never inlined into shell', () => {
       runBody.push(line);
     }
   }
-  assert.ok(runBody.length > 0, 'found no run: steps to check');
+  assert.ok(runBody.length > 0, `found no run: steps to check in ${name}`);
 
   for (const line of runBody) {
     assert.doesNotMatch(
@@ -95,18 +110,18 @@ test('dispatch inputs are read through env, never inlined into shell', () => {
       `dispatch input interpolated into a run step: ${line.trim()}`
     );
   }
-});
+}
 
 test('the version bump is never committed', () => {
   assert.match(
-    jobs.get('publish-prerelease'),
+    jobs.get('build'),
     /npm version "\$VERSION" --no-git-tag-version/,
     'a committed bump would fight the pending release-please PR'
   );
 });
 
 test('the publish is tagged, never latest', () => {
-  assert.match(jobs.get('publish-prerelease'), /npm publish --tag "\$DIST_TAG"/);
+  assert.match(jobs.get('publish-prerelease'), /npm publish \S+ --tag "\$DIST_TAG"/);
 });
 
 test('the published commit is recorded as a bare ref, not a GitHub Release', () => {
@@ -119,8 +134,8 @@ test('the published commit is recorded as a bare ref, not a GitHub Release', () 
   assert.doesNotMatch(job, /gh release create/, 'a GitHub Release would confuse release-please');
 });
 
-test('the tagging job is separate so the publish token stays read-only', () => {
-  assert.match(jobs.get('publish-prerelease'), /contents: read/);
+test('the tagging job is separate so the publish job holds no contents token', () => {
+  assert.doesNotMatch(jobs.get('publish-prerelease'), /contents:/);
   assert.match(jobs.get('tag-prerelease'), /needs: publish-prerelease/);
 });
 
