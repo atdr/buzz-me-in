@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Prerelease version to publish, e.g. 1.2.0-beta.1'
+        description: 'Prerelease version to publish, in the form X.Y.Z-beta.N'
         required: true
       dist_tag:
         description: "npm dist-tag to publish under (never 'latest')"
@@ -41,7 +41,7 @@ jobs:
         run: |
           case "$VERSION" in
             *-*) ;;
-            *) echo "::error::'$VERSION' is not a prerelease version (expected a suffix, e.g. 1.2.0-beta.1)"; exit 1 ;;
+            *) echo "::error::'$VERSION' is not a prerelease version (expected a suffix, in the form X.Y.Z-beta.N)"; exit 1 ;;
           esac
           if [ "$DIST_TAG" = latest ]; then
             echo "::error::refusing to move the latest dist-tag"
@@ -140,7 +140,7 @@ jobs:
 
   tag-prerelease:
     # Records which commit a beta was built from, so a report against
-    # 1.2.0-beta.4 can be compared with `git log prerelease/1.2.0-beta.4..main`.
+    # X.Y.Z-beta.N can be compared with `git log prerelease/X.Y.Z-beta.N..main`.
     # After the publish, so the tag only marks a version that reached npm, and
     # in its own job so the publishing job's token stays read-only.
     name: tag the published commit
