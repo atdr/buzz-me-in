@@ -124,7 +124,9 @@ jobs:
             console.log(`::error::the packed package.json sets publishConfig ${extra.join(", ")}, which only this workflow may set`);
             process.exit(1); }
         run: |
-          set -- dist/*.tgz
+          # ./ because npm reads a bare dist/x.tgz as GitHub shorthand
+          # (owner/repo) and tries to clone it.
+          set -- ./dist/*.tgz
           # One package from the repo root: npm workspaces would pack several.
           if [ $# -ne 1 ] || [ ! -f "$1" ]; then
             echo "::error::expected one tarball, found: $*. This workflow publishes a single package from the repo root, not npm workspaces"
