@@ -88,7 +88,8 @@ function checkInputs(name) {
   const lines = job.split('\n');
   const runBody = [];
   for (let i = 0; i < lines.length; i++) {
-    const start = /^(\s*)run:(.*)$/.exec(lines[i]);
+    // A step's first key can share its line with the list dash: `- run: ...`.
+    const start = /^(\s*(?:- )?)run:(.*)$/.exec(lines[i]);
     if (!start) continue;
     const inline = start[2].trim();
     // '|' and '>' introduce a block; anything else on the line is the command.
@@ -137,6 +138,21 @@ test('the published commit is recorded as a bare ref, not a GitHub Release', () 
 test('the tagging job is separate so the publish job holds no contents token', () => {
   assert.doesNotMatch(jobs.get('publish-prerelease'), /contents:/);
   assert.match(jobs.get('tag-prerelease'), /needs: publish-prerelease/);
+});
+
+test('the publish only accepts a plain local tarball', () => {
+  const job = jobs.get('publish-prerelease');
+  assert.match(job, /set -- \.\/dist\/\*\.tgz/, 'npm reads a bare dist/x.tgz as GitHub shorthand');
+  assert.match(
+    job,
+    /is not a plain npm pack tarball/,
+    'nothing rejects a tarball npm would read differently'
+  );
+  assert.match(
+    job,
+    /\["access", "tag", "provenance"\]\.includes\(key\)/,
+    'nothing stops the tarball redirecting the publish through publishConfig'
+  );
 });
 
 test('npm is new enough for trusted publishing', () => {

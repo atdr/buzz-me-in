@@ -93,6 +93,21 @@ test('a prerelease reaching the release path is tagged rather than made latest',
   );
 });
 
+test('the publish only accepts a plain local tarball', () => {
+  const job = jobs.get('publish');
+  assert.match(job, /set -- \.\/dist\/\*\.tgz/, 'npm reads a bare dist/x.tgz as GitHub shorthand');
+  assert.match(
+    job,
+    /is not a plain npm pack tarball/,
+    'nothing rejects a tarball npm would read differently'
+  );
+  assert.match(
+    job,
+    /\["access", "tag", "provenance"\]\.includes\(key\)/,
+    'nothing stops the tarball redirecting the publish through publishConfig'
+  );
+});
+
 test('npm is new enough for trusted publishing', () => {
   // Trusted publishing needs npm >= 11.5.1, first bundled with Node 24.5.
   // lts/* is the newest LTS line, 24 or later, so its npm is new enough.

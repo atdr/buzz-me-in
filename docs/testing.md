@@ -164,6 +164,17 @@ before each commit.
 Releases are automated by release-please, which maintains a release PR on `main`
 derived from conventional commit history.
 
+Both publish workflows, `publish-release.yml` and `publish-prerelease.yml`,
+split the work between two jobs. A `build` job with only `contents: read` runs
+`npm ci` and `npm pack` and uploads the tarball as an artifact. The publish job
+holds only `id-token: write`, the OIDC token npm's trusted publishing needs: it
+has no checkout, downloads the tarball, checks it is a plain `npm pack` tarball
+whose `publishConfig` sets nothing beyond `access`, `tag` and `provenance`, and
+publishes it. npm runs no package scripts when it publishes a tarball, so no
+install or lifecycle script runs where an npm credential can be minted. The
+tarball path starts with `./`: npm reads a bare `dist/x.tgz` as GitHub
+shorthand.
+
 Dependabot's patch and minor bumps merge themselves: `auto-merge.yml` calls
 atdr/github-boilerplate's `dependabot-auto-merge`, which switches on GitHub's
 auto-merge once it sees the highest bump in the PR is a patch or minor. The
