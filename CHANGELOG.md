@@ -1,5 +1,24 @@
 # Changelog
 
+## [3.0.7](https://github.com/atdr/buzz-me-in/compare/v3.0.6...v3.0.7) (2026-12-20)
+
+
+### Bug Fixes
+
+* **deps:** bump semver from 7.7.4 to 7.8.6 ([#194](https://github.com/atdr/buzz-me-in/issues/194)) ([89304aa](https://github.com/atdr/buzz-me-in/commit/89304aa66ca22770cb3a48b8cdf39d3fe98f9327))
+* **deps:** bump twilio from 6.4.0 to 6.4.1 ([#202](https://github.com/atdr/buzz-me-in/issues/202)) ([d942174](https://github.com/atdr/buzz-me-in/commit/d9421747c0e78ea54c03df92b87ebdb509474479))
+* **deps:** bump ws from 8.23.1 to 8.23.2 ([#197](https://github.com/atdr/buzz-me-in/issues/197)) ([891ec85](https://github.com/atdr/buzz-me-in/commit/891ec85a8a168fd8ed5de8ef21708278fe8a6c6d))
+* **deps:** bump ws from 8.23.2 to 8.23.3 ([#201](https://github.com/atdr/buzz-me-in/issues/201)) ([45a4ac1](https://github.com/atdr/buzz-me-in/commit/45a4ac113e9263d16760be847b6f6dfbdb224b2b))
+* **homekit:** never signal a child whose spawn failed ([#199](https://github.com/atdr/buzz-me-in/issues/199)) ([3431d74](https://github.com/atdr/buzz-me-in/commit/3431d7404533b0ff1fa3babaf529942212a77f74))
+
+## [3.0.6](https://github.com/atdr/buzz-me-in/compare/v3.0.5...v3.0.6) (2026-12-17)
+
+
+### Bug Fixes
+
+* **deps:** bump twilio from 6.3.1 to 6.4.0 ([#193](https://github.com/atdr/buzz-me-in/issues/193)) ([142957f](https://github.com/atdr/buzz-me-in/commit/142957fdb85cd75963006a3c6c68b8351039eb2b))
+* **deps:** bump ws from 8.23.0 to 8.23.1 ([#188](https://github.com/atdr/buzz-me-in/issues/188)) ([4569d7f](https://github.com/atdr/buzz-me-in/commit/4569d7f8fb512e54c9f8673db19a48b47f1c2ec7))
+
 ## [3.0.5](https://github.com/atdr/buzz-me-in/compare/v3.0.4...v3.0.5) (2026-11-28)
 
 
