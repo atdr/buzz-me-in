@@ -48,7 +48,12 @@ function loadServer(overrides = {}) {
   return withEnv({ ...BASE_ENV, ...overrides }, () => {
     // require.resolve is relative to this file; freshRequire's path is relative
     // to helpers/env.cjs, which is why the two differ.
-    for (const module of ['../src/core/config.js', '../homekit.js', '../server.js']) {
+    for (const module of [
+      '../src/core/log.js',
+      '../src/core/config.js',
+      '../homekit.js',
+      '../server.js',
+    ]) {
       delete require.cache[require.resolve(module)];
     }
     return freshRequire('../../server.js');
@@ -196,6 +201,142 @@ test('POST /twiml signature check', async (t) => {
       },
       body: 'CallSid=CAffffffffffffffffffffffffffffffff',
     });
+    assert.equal(res.status, 403);
+  });
+});
+
+const OTHER_CALL_SID = 'CAfedcba9876543210fedcba9876543210';
+
+/**
+ * Starts a call on the shared session manager, cleared when the test ends.
+ *
+ * @param {import('node:test').TestContext} t
+ * @param {string} callSid
+ */
+function startActiveCall(t, callSid) {
+  const state = require('../src/core/state.js');
+  const result = state.startCall({
+    callSid,
+    streamSid: 'MZ0123456789abcdef0123456789abcdef',
+    wsConnection: /** @type {any} */ ({}),
+  });
+  assert.equal(result.ok, true);
+  t.after(() => state.clearActiveCall('test'));
+}
+
+/**
+ * Parses one stdout write as a logger record, or returns null. The logger
+ * writes each record as a single complete JSON line in one write call.
+ *
+ * @param {string} chunk
+ * @returns {Record<string, unknown> | null}
+ */
+function parseLogRecord(chunk) {
+  const text = chunk.trim();
+  if (!text.startsWith('{') || !text.endsWith('}')) return null;
+  try {
+    const record = JSON.parse(text);
+    return record && typeof record === 'object' && typeof record.event === 'string' ? record : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Runs `run` while collecting the records the logger writes to stdout. `run`
+ * is async, so the test runner can write to the same stdout meanwhile (under
+ * `npm run coverage` it does): every write that is not a logger record is
+ * passed through untouched rather than captured or parsed.
+ *
+ * @template T
+ * @param {() => Promise<T>} run
+ * @returns {Promise<{ result: T, lines: Record<string, unknown>[] }>}
+ */
+async function captureStdoutJson(run) {
+  const original = process.stdout.write;
+  /** @type {Record<string, unknown>[]} */
+  const lines = [];
+  process.stdout.write = /** @type {any} */ (
+    function (/** @type {any} */ chunk, /** @type {any[]} */ ...rest) {
+      const record =
+        typeof chunk === 'string' || Buffer.isBuffer(chunk) ? parseLogRecord(String(chunk)) : null;
+      if (!record) return original.call(process.stdout, chunk, ...rest);
+      lines.push(record);
+      const callback = rest.find((arg) => typeof arg === 'function');
+      if (callback) callback();
+      return true;
+    }
+  );
+  try {
+    const result = await run();
+    return { result, lines };
+  } finally {
+    process.stdout.write = original;
+  }
+}
+
+test('POST /twiml while a call is active', async (t) => {
+  await t.test('answers a second caller with a busy rejection and no stream token', async (t) => {
+    const { port } = await listen(t, { LOG_LEVEL: 'info', KNOWN_CALLERS: '+15557654321=Gate' });
+    startActiveCall(t, CALL_SID);
+    const { result: res, lines } = await captureStdoutJson(() =>
+      postTwiml(port, { CallSid: OTHER_CALL_SID, From: '+15557654321' })
+    );
+    assert.equal(res.status, 200);
+    assert.equal(res.headers?.['content-type'], 'text/xml');
+    assert.equal(res.headers?.['content-length'], String(Buffer.byteLength(res.body || '')));
+    assert.match(res.body || '', /<Reject reason="busy"\/>/);
+    assert.doesNotMatch(res.body || '', /<Connect>|<Stream|<Parameter/);
+    const busy = lines.find((line) => line.event === 'twiml-busy');
+    assert.ok(busy, 'logs twiml-busy');
+    assert.equal(busy.level, 'info');
+    assert.equal(busy.component, 'twiml');
+    assert.equal(busy.reason, 'another call is already active');
+    assert.equal(busy.callSid, OTHER_CALL_SID);
+    assert.equal(busy.activeCallSid, CALL_SID);
+    assert.equal(busy.from, '+15557654321');
+    assert.equal(busy.caller, 'Gate');
+    assert.equal(
+      lines.some((line) => line.event === 'twiml-response'),
+      false,
+      'a busy call is not logged as a normal response'
+    );
+  });
+
+  await t.test('keeps answering a webhook retry for the active CallSid normally', async (t) => {
+    const { port } = await listen(t);
+    startActiveCall(t, CALL_SID);
+    const res = await postTwiml(port, { CallSid: CALL_SID });
+    assert.equal(res.status, 200);
+    assert.match(res.body || '', /<Connect><Stream /);
+    assert.doesNotMatch(res.body || '', /<Reject/);
+  });
+
+  await t.test('answers a request with no valid CallSid as busy', async (t) => {
+    const { port } = await listen(t);
+    startActiveCall(t, CALL_SID);
+    const res = await postTwiml(port, { CallSid: 'not-a-sid' });
+    assert.match(res.body || '', /<Reject reason="busy"\/>/);
+  });
+
+  await t.test('accepts a new call again once the active one is cleared', async (t) => {
+    const { port } = await listen(t);
+    startActiveCall(t, CALL_SID);
+    const busy = await postTwiml(port, { CallSid: OTHER_CALL_SID });
+    assert.match(busy.body || '', /<Reject reason="busy"\/>/);
+    require('../src/core/state.js').clearActiveCall('test');
+    const free = await postTwiml(port, { CallSid: OTHER_CALL_SID });
+    assert.match(free.body || '', /<Connect><Stream /);
+  });
+
+  await t.test('still rejects a bad signature before looking at the line', async (t) => {
+    const { port } = await listen(t);
+    startActiveCall(t, CALL_SID);
+    const res = await postTwiml(
+      port,
+      { CallSid: OTHER_CALL_SID },
+      { signedUrl: 'https://wrong.example.com/twiml' }
+    );
     assert.equal(res.status, 403);
   });
 });

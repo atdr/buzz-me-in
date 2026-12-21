@@ -55,8 +55,14 @@ transient implementation details so it stays useful as internals evolve.
 ## Request and media flow
 
 1. Twilio sends webhook request to `POST /twiml`.
-2. `server.js` validates Twilio signature and returns TwiML with signed
-   bidirectional WS stream token.
+2. `server.js` validates Twilio signature. If `state.getActiveCall()` holds a
+   call with a different `CallSid`, it logs `twiml-busy` and returns
+   `<Reject reason="busy"/>` with no token, so the second caller hears a busy
+   tone and is not billed. Otherwise (no active call, or a retry for the active
+   call's own `CallSid`) it returns TwiML with a signed bidirectional WS stream
+   token. A call is only active once its `start` has been accepted, so two
+   webhooks that land before either stream starts both get the stream TwiML;
+   `startCall` refuses the second at `start` and remains the authority.
 3. Twilio opens WebSocket stream on `/media`. The handshake's
    `X-Twilio-Signature` is verified in the HTTP `upgrade` handler, before the
    socket is handed to `ws`. The signed token is passed as a TwiML `<Parameter>`
@@ -108,8 +114,8 @@ Session state is managed by `src/core/state.js`:
   clear the session itself: the handler ends the call, and the clear happens on
   the resulting `stop` or close
 - the active session (`getActiveCall()`) is the one place to ask whether the
-  line is busy and whether the call has been answered (`answeredAtMs`,
-  `answeredBy`)
+  line is busy (`POST /twiml` answers a second caller with a busy rejection from
+  it) and whether the call has been answered (`answeredAtMs`, `answeredBy`)
 - explicit clear paths:
   - by active call
   - by websocket connection
