@@ -177,13 +177,29 @@ before each commit.
 Releases are automated by release-please, which maintains a release PR on `main`
 derived from conventional commit history.
 
+Both publish workflows, `publish-release.yml` and `publish-prerelease.yml`,
+split the work between two jobs. A `build` job with only `contents: read` runs
+`npm ci` and `npm pack` and uploads the tarball as an artifact. The publish job
+holds only `id-token: write`, the OIDC token npm's trusted publishing needs: it
+has no checkout, downloads the tarball, checks it is a plain `npm pack` tarball
+whose `publishConfig` sets nothing beyond `access`, `tag` and `provenance`, and
+publishes it. npm runs no package scripts when it publishes a tarball, so no
+install or lifecycle script runs where an npm credential can be minted. The
+tarball path starts with `./`: npm reads a bare `dist/x.tgz` as GitHub
+shorthand.
+
 Dependabot's patch and minor bumps merge themselves: `auto-merge.yml` calls
 atdr/github-boilerplate's `dependabot-auto-merge`, which switches on GitHub's
 auto-merge once it sees the highest bump in the PR is a patch or minor. The
 merge still waits for every gate the ruleset requires, and only happens where
 the repository has auto-merge on (`configure.sh` turns it on where the ruleset
-requires the gates). Majors wait for review. Each package ecosystem has a three
-day `cooldown`, so a freshly published release cannot merge itself within hours;
+requires the gates). Majors wait for review. The workflow runs on
+`pull_request_target`, so the reviewed copy on `main` runs rather than the PR's
+own, which a Dependabot bump edits. GitHub blocks that event on public
+repositories by default, so the repository needs an Actions policy allowing it
+for `.github/workflows/auto-merge.yml` alone; until that policy exists, every
+run ends in `startup_failure`. Each package ecosystem has a three day
+`cooldown`, so a freshly published release cannot merge itself within hours;
 security updates skip it. A merge made this way is pushed by `GITHUB_TOKEN`,
 which starts no `push` workflow, so CI on `main` and release-please's update of
 the release PR happen on the next push. A production `fix(deps)` bump therefore
