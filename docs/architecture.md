@@ -20,6 +20,13 @@ transient implementation details so it stays useful as internals evolve.
     dependencies
 - `src/core/state.js`
   - in-memory call session management and stale-session reaping
+  - owns the call timers: arms them on `start`, records when the call is
+    answered (`markAnswered`), disarms them whenever the active call is cleared,
+    and hands a timed out call to the handler set with `setOnCallTimeout`
+- `src/core/call-timeouts.js`
+  - the unanswered and maximum duration timers for one call, with injectable
+    timer functions, and the handler `server.js` installs to hang up a timed out
+    call (Twilio REST hangup, falling back to closing the media stream)
 - `src/core/stream-auth.js`
   - HMAC-signed one-time stream token issue and verify
 - `src/core/mulaw-audio.js`
@@ -65,7 +72,14 @@ transient implementation details so it stays useful as internals evolve.
 7. Call/session cleanup occurs on Twilio `stop`, WS close, stale timeout, or
    shutdown. Ending the call also force stops every HomeKit stream through
    HAP-NodeJS (`forceStopStreamingSession`), so the Home app closes the live
-   view and frees the stream slot instead of freezing on the last frame.
+   view and frees the stream slot instead of freezing on the last frame. Two
+   timers also end a call from this side: a call nobody answers within
+   `UNANSWERED_TIMEOUT_SEC`, or any call still up after `MAX_CALL_DURATION_SEC`,
+   is hung up through the Twilio REST API (`call-timeout`). A HomeKit live view
+   opening or the lock tile being tapped counts as answering. If the REST call
+   fails, the media WebSocket is closed instead; with nothing after
+   `<Connect><Stream>` in the TwiML, that ends the call too. Either way the
+   `stop`/close cleanup above follows.
 8. Closing the HomeKit live view tears down the ffmpeg pipelines immediately and
    stops forwarding Twilio audio (`homekit-session-ended`), but hangs up the
    Twilio call only after `HOMEKIT_HANGUP_GRACE_MS`, so the lock tile in the
@@ -86,6 +100,16 @@ Session state is managed by `src/core/state.js`:
 - session stores `callSid`, `streamSid`, websocket connection, timestamps, last
   activity
 - stale reaper clears inactive sessions and triggers cleanup callback
+- two call timers per session, unanswered and maximum duration (0 disables
+  either). They are armed when the call starts, the unanswered one is cleared
+  when the call is answered, and both are disarmed by every clear path below and
+  by `stop()`, so no timer outlives its call. A second `start` for the same
+  `callSid` keeps the original deadlines and answered state. A timeout does not
+  clear the session itself: the handler ends the call, and the clear happens on
+  the resulting `stop` or close
+- the active session (`getActiveCall()`) is the one place to ask whether the
+  line is busy and whether the call has been answered (`answeredAtMs`,
+  `answeredBy`)
 - explicit clear paths:
   - by active call
   - by websocket connection

@@ -294,6 +294,9 @@ class MediaStream {
   markHomekitSessionStarted() {
     this.hasHomekitSession = true;
     this.stopRingback('homekit-session-started');
+    // A live view opening is the resident answering, which clears the
+    // unanswered timeout. The max duration timer keeps running.
+    this.deps.state.markAnswered(this.currentCallSid, 'homekit-live-view');
   }
 
   /**

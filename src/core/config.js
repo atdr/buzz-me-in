@@ -47,6 +47,24 @@ function parsePositiveInt(name, fallback, max) {
   return parsed;
 }
 
+// The largest whole number of seconds that still fits a Node timer delay.
+const MAX_TIMER_SEC = Math.floor(MAX_TIMER_MS / 1000);
+
+/**
+ * A timeout in whole seconds where 0 means disabled. Any other value goes
+ * through parsePositiveInt, capped so the millisecond delay stays a valid timer.
+ *
+ * @param {string} name
+ * @param {string} fallback
+ * @returns {number}
+ */
+function parseTimeoutSec(name, fallback) {
+  const raw = process.env[name];
+  const value = raw && raw.trim() ? raw.trim() : fallback;
+  if (/^0+$/.test(value)) return 0;
+  return parsePositiveInt(name, fallback, MAX_TIMER_SEC);
+}
+
 function parsePort(name, fallback) {
   const raw = process.env[name];
   const value = raw && raw.trim() ? raw.trim() : fallback;
@@ -196,6 +214,8 @@ module.exports = {
   ),
   hapPort: parsePort('HAP_PORT', '47129'),
   callSessionStaleSec: parsePositiveInt('CALL_SESSION_STALE_SEC', '900'),
+  unansweredTimeoutSec: parseTimeoutSec('UNANSWERED_TIMEOUT_SEC', '120'),
+  maxCallDurationSec: parseTimeoutSec('MAX_CALL_DURATION_SEC', '600'),
   wsMaxMessageBytes: parsePositiveInt('WS_MAX_MESSAGE_BYTES', '4096'),
   wsMaxConnections: parsePositiveInt('WS_MAX_CONNECTIONS', '64'),
   streamStartTimeoutMs: parsePositiveInt('STREAM_START_TIMEOUT_MS', '3000', MAX_TIMER_MS),
