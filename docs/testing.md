@@ -118,6 +118,10 @@ every Node line currently in LTS, using atdr/github-boilerplate's `node-ci.yml`.
 Pull requests additionally run commitlint over the branch commits and a
 conventional PR title check (`pull-request.yml`).
 
+Each gate job passes only when every job it needs ended in `success` or
+`skipped`. In the publish workflows, the actions in the jobs that release, build
+and publish are pinned to a commit SHA with the version in a comment.
+
 A separate `Dependency audit` job runs `npm audit --audit-level=high` twice. The
 blocking run adds `--omit=dev`, so only advisories reaching the deployed
 dependency tree fail CI; the second run covers the whole tree and reports a red
