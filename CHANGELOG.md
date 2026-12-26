@@ -1,5 +1,13 @@
 # Changelog
 
+## [3.0.8](https://github.com/atdr/buzz-me-in/compare/v3.0.7...v3.0.8) (2026-12-26)
+
+
+### Bug Fixes
+
+* **deps:** bump axios from 1.20.0 to 1.22.0 ([#213](https://github.com/atdr/buzz-me-in/issues/213)) ([f1bf153](https://github.com/atdr/buzz-me-in/commit/f1bf153c4d457ba494d9a590e7162e70b4910e69))
+* **deps:** bump ws from 8.23.3 to 8.23.4 ([#209](https://github.com/atdr/buzz-me-in/issues/209)) ([fa4abba](https://github.com/atdr/buzz-me-in/commit/fa4abba1348bd8fb140b674fa4d7243e847199e0))
+
 ## [3.0.7](https://github.com/atdr/buzz-me-in/compare/v3.0.6...v3.0.7) (2026-12-20)
 
 
