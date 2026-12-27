@@ -20,6 +20,7 @@ back, and unlock the door — all from the Home app or via Siri.
 
 - [Architecture guide](docs/architecture.md)
 - [Testing guide](docs/testing.md)
+- [Post-quantum readiness](docs/post-quantum.md)
 - [Contributor guide](AGENTS.md) — git workflow, module format, logging
   conventions
 
@@ -107,6 +108,8 @@ ______________________________________________________________________
 - Node.js >= 22
   - Runtime is tested on every Node line currently in LTS.
   - CI runs on every Node line currently in LTS.
+  - 22.20 or later, or 24.5 or later, for
+    [post-quantum key exchange](docs/post-quantum.md) with Twilio.
 - ffmpeg >= 5.1 with libx264 and libopus: `sudo apt install ffmpeg`
   - The 5.1 floor is the `-ch_layout` option used on the inbound audio pipeline.
     Debian 12 (bookworm) ships 5.1 and Raspberry Pi OS based on Debian 13 ships
@@ -593,7 +596,7 @@ ______________________________________________________________________
 │   ├── types.js            # JSDoc typedefs (no runtime exports)
 │   └── ws-events-schema.js # Twilio WS envelope validation and media payload parsing
 ├── tests/                  # node --test suites (*.test.cjs)
-├── docs/                   # architecture and testing guides
+├── docs/                   # architecture, testing and post-quantum guides
 ├── intercom.service        # systemd unit for the Node.js server
 ├── commitlint.config.js    # conventional commit rules (enforced by hooks + CI)
 ├── .env.example            # environment variable template
