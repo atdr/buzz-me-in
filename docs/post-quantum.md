@@ -45,7 +45,7 @@ NODE=$(readlink /proc/$(systemctl show -p MainPID --value intercom)/exe)
 const host = "api.twilio.com";
 const options = { host, port: 443, servername: host, minVersion: "TLSv1.3", ecdhCurve: "X25519MLKEM768" };
 const socket = require("tls").connect(options, () => { console.log("post-quantum OK"); socket.end(); });
-socket.on("error", (error) => console.log("failed:", error.message));'
+socket.on("error", (error) => { console.log("failed:", error.message || error.code); process.exitCode = 1; });'
 ```
 
 This offers only the hybrid group, so `post-quantum OK` proves both ends support
