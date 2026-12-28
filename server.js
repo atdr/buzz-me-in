@@ -45,6 +45,8 @@ const homekit = require('./homekit');
 const { createLogger } = require('./src/core/log');
 const { safeEqualString } = require('./src/core/safe-equal');
 const { MediaStream } = require('./src/core/media-stream');
+const { createTimedOutCallHandler } = require('./src/core/call-timeouts');
+const { hangUpCall } = require('./twilio-api');
 /** @import { Duplex } from 'stream' */
 /** @import { HandshakeVerificationError } from './src/core/types' */
 
@@ -117,6 +119,11 @@ state.setOnSessionStale((session) => {
   }
   homekit.endHapSession();
 });
+
+// Unanswered timeout and maximum call duration (UNANSWERED_TIMEOUT_SEC,
+// MAX_CALL_DURATION_SEC). The stale reaper above cannot catch these calls,
+// because Twilio's media frames keep every live call active.
+state.setOnCallTimeout(createTimedOutCallHandler({ logger, hangUpCall }));
 
 function handleRequest(request, response) {
   try {

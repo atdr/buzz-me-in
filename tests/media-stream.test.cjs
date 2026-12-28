@@ -42,6 +42,7 @@ function createFakeState() {
     activeCall: null,
     rejectStart: false,
     lastActivity: null,
+    answered: [],
     startCall({ callSid, streamSid, wsConnection }) {
       if (this.rejectStart) return { ok: false, reason: 'another call is already active' };
       this.activeCall = { callSid, streamSid, wsConnection };
@@ -52,6 +53,10 @@ function createFakeState() {
     },
     markActivity(callSid, eventName) {
       this.lastActivity = { callSid, eventName };
+      return true;
+    },
+    markAnswered(callSid, answeredBy) {
+      this.answered.push({ callSid, answeredBy });
       return true;
     },
     clearIfConnection(wsConnection) {
@@ -141,6 +146,23 @@ describe('media stream protocol', () => {
     assert.equal(h.stream.hasHomekitSession, true);
     assert.equal(h.homekit.doorbellCount, 1);
     assert.equal(h.stream.ringbackTimer, null);
+    // Someone is already watching, so the call counts as answered from the
+    // start and the unanswered timeout must not end it.
+    assert.deepEqual(h.state.answered, [
+      { callSid: VALID_CALL_SID, answeredBy: 'homekit-live-view' },
+    ]);
+    h.connection.close();
+  });
+
+  test('a ringing call is not answered until the live view opens', () => {
+    const h = createHarness();
+    sendStart(h.connection);
+    assert.deepEqual(h.state.answered, [], 'ringing alone is not an answer');
+
+    h.stream.markHomekitSessionStarted();
+    assert.deepEqual(h.state.answered, [
+      { callSid: VALID_CALL_SID, answeredBy: 'homekit-live-view' },
+    ]);
     h.connection.close();
   });
 

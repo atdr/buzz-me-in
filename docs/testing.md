@@ -32,7 +32,12 @@ npm run test
 - `tests/config.test.cjs` - configuration loading and validation behavior
 - `tests/known-callers.test.cjs` - `KNOWN_CALLERS` parsing and the caller label
   attached to `twiml-response`
-- `tests/state.test.cjs` - call session lifecycle and stale-session cleanup
+- `tests/state.test.cjs` - call session lifecycle, stale-session cleanup, and
+  the call timers' wiring: armed on start, cleared when answered, disarmed by
+  every clear path
+- `tests/call-timeouts.test.cjs` - unanswered timeout and maximum call duration
+  on a fake clock (`tests/helpers/fake-clock.cjs`), `0` disabling either, and
+  the timed out call handler's hangup and stream-close fallback
 - `tests/stream-auth.test.cjs` - stream token issue/verify, replay and tamper
   rejection, TwiML builder, `/media` handshake signature verification (URL
   variants, forgery rejection, candidate-set pin)
@@ -74,6 +79,8 @@ npm run test
 - `tests/coverage.test.cjs` - coverage script scope, preload, Codecov job, and
   entry-point inertness guards
 - `tests/helpers/env.cjs` - env/module-cache test helpers
+- `tests/helpers/fake-clock.cjs` - manual clock for code that takes injected
+  timer functions
 - `tests/helpers/coverage-preload.cjs` - loads the entry points so coverage
   reports them
 
@@ -105,6 +112,12 @@ changed env values, reload modules with cache clearing via `freshRequire`.
 
 `state` creates a stale-session reaper interval. Tests must stop manager
 instances in teardown to avoid cross-test interference.
+
+The call timers in `src/core/call-timeouts.js` take `setTimer`/`clearTimer`, and
+`state.configureCallTimeouts()` passes them through, so tests drive the 120 s
+and 600 s defaults with the fake clock in `tests/helpers/fake-clock.cjs` instead
+of waiting. The real timers are `unref`'d and disarmed by `state.stop()`, so a
+test that forgets them cannot hold the run open.
 
 ### Shared singleton state
 
