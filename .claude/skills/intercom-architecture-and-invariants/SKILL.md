@@ -45,7 +45,12 @@ rationale and the referenced history.
 
 01. **At most one active call.** `src/core/state.js` `startCall()` rejects a
     second concurrent callSid (`reason: 'another call is already active'`).
-    Mid-call operations resolve the call via `state.getActiveCall()`.
+    `POST /twiml` checks `state.getActiveCall()` first and answers a different
+    callSid with `<Reject reason="busy"/>` (log `twiml-busy`), so the visitor
+    gets a busy tone instead of a call that connects and drops. The `startCall`
+    check stays as the authority for the window between the TwiML response and
+    the `start` event, where no call is active yet. Mid-call operations resolve
+    the call via `state.getActiveCall()`.
 02. **Every media WebSocket must authenticate within 5 s.** A one-time HMAC
     token (TTL 90 s, nonce consumed on use, bound to the issuing callSid) must
     arrive in `start.customParameters.token`; `STREAM_START_TIMEOUT_MS = 5000`

@@ -175,6 +175,20 @@ function buildTwiml(callSid) {
 }
 
 /**
+ * TwiML for a second caller while the line is in use. Twilio plays a busy tone
+ * and ends the call without answering it, so it is not billed. No stream token
+ * is issued.
+ *
+ * @returns {string}
+ */
+function buildBusyTwiml() {
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<Response>
+  <Reject reason="busy"/>
+</Response>`;
+}
+
+/**
  * A repeated form field parses to an array, so take the first value. A sender
  * can repeat From freely; the signature covers the whole body, not its shape.
  *
@@ -235,20 +249,38 @@ async function handleTwimlRequest(req, res) {
 
   const formData = parseFormUrlEncoded(rawBody);
   const callSid = normalizeCallSid(formData.CallSid);
-  const body = buildTwiml(callSid);
+  // Busy check. A webhook retry carries the active call's own CallSid and must
+  // keep getting the normal response, so compare sids rather than asking
+  // whether a call exists. This does not see a call whose TwiML was issued but
+  // whose stream has not started yet; startCall still rejects that second call
+  // as the backstop.
+  const activeCall = state.getActiveCall();
+  const busy = activeCall !== null && activeCall.callSid !== callSid;
+  const body = busy ? buildBusyTwiml() : buildTwiml(callSid);
   // Who rang. Logged here rather than on twiml-request, which fires before the
   // body is read and before the signature is checked: an unverified From is
   // whatever the sender typed. forwardedFrom is logged as Twilio reports it,
   // but carriers fill it inconsistently: on EE it is simply the dialled number
   // on every call, so it cannot tell a diverted call from a direct one.
   const caller = describeCaller(formData.From);
-  twimlLogger.info('TwiML response generated', {
-    event: 'twiml-response',
-    callSid: callSid || undefined,
-    from: firstFormValue(formData.From) || undefined,
-    forwardedFrom: firstFormValue(formData.ForwardedFrom) || undefined,
-    caller: caller || undefined,
-  });
+  if (busy) {
+    twimlLogger.info('Line busy; second caller rejected', {
+      event: 'twiml-busy',
+      reason: 'another call is already active',
+      callSid: callSid || undefined,
+      activeCallSid: activeCall.callSid,
+      from: firstFormValue(formData.From) || undefined,
+      caller: caller || undefined,
+    });
+  } else {
+    twimlLogger.info('TwiML response generated', {
+      event: 'twiml-response',
+      callSid: callSid || undefined,
+      from: firstFormValue(formData.From) || undefined,
+      forwardedFrom: firstFormValue(formData.ForwardedFrom) || undefined,
+      caller: caller || undefined,
+    });
+  }
   res.writeHead(200, {
     'Content-Type': 'text/xml',
     'Content-Length': Buffer.byteLength(body),
@@ -600,6 +632,7 @@ module.exports = {
   main,
   beginShutdown,
   buildTwiml,
+  buildBusyTwiml,
   describeCaller,
   handleMediaUpgrade,
   handleRequest,
