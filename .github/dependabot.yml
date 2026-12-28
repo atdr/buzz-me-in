@@ -15,13 +15,13 @@ updates:
     # release-please cuts a patch release with a changelog line. Dev tooling
     # bumps stay `chore` and release-silent.
     #
-    # A package with no runtime dependencies should set `prefix: chore(deps)`
-    # too: Dependabot cannot always tell a transitive dependency belongs to the
-    # dev tree, falls back to `prefix`, and would cut a release for a lockfile
-    # change nobody installs.
+    # A package with no runtime dependencies should set both to
+    # `chore(deps-dev)`: Dependabot cannot always tell a transitive dependency
+    # belongs to the dev tree, falls back to `prefix`, and would cut a release
+    # for a lockfile change nobody installs.
     commit-message:
       prefix: fix(deps)
-      prefix-development: chore(deps)
+      prefix-development: chore(deps-dev)
     groups:
       # `applies-to` defaults to version-updates. Production updates and every
       # security update stay ungrouped, so each arrives as its own reviewable

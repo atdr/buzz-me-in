@@ -66,7 +66,7 @@ grep -rn "myModuleName\|my-env-var\|my-log-message" README.md docs/ AGENTS.md .e
 - **Dependencies** (`.github/dependabot.yml`): weekly version updates, plus
   security updates enabled in repo settings rather than in the config.
   Production bumps arrive as `fix(deps)` and therefore cut a patch release;
-  development bumps arrive as `chore(deps)` and are release-silent. Security
+  development bumps arrive as `chore(deps-dev)` and are release-silent. Security
   advisories are never grouped, so each arrives as its own PR: a grouped
   security job once hid a high advisory and still reported success.
 - **Releases** (`.github/workflows/release-please.yml`): release-please
